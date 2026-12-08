@@ -1,9 +1,13 @@
 import base64, json, os, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+PUBLIC = bool(os.getenv("VERCEL"))
+if PUBLIC:  # public demo: no login, so never spend the owner's API quota
+    for name in ("GROQ_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"): os.environ.pop(name, None)
 from core import Doorman
 import llm, rag, redteam_gate, chaos, asr
 
-app = Doorman(os.getenv("DB", "audit.db"))
+app = Doorman(":memory:" if PUBLIC else os.getenv("DB", "audit.db"))
 CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
 hits, lock = [], threading.Lock()
 CSP = "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'"
@@ -17,7 +21,7 @@ class H(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(body)
     def local(self):
-        return self.headers.get("Host", "").split(":")[0] in ("localhost", "127.0.0.1")
+        return PUBLIC or self.headers.get("Host", "").split(":")[0] in ("localhost", "127.0.0.1")
     def do_GET(self):
         if not self.local(): return self.reply({}, 403)
         if self.path == "/": return self.reply(open("index.html", "rb").read(), kind="text/html; charset=utf-8")
@@ -42,12 +46,17 @@ class H(BaseHTTPRequestHandler):
                 try: doc, flags = read_pdf(base64.b64decode(d["data"]))
                 except Exception: return self.reply({"status": "QUARANTINED_SECURITY", "error": "unreadable PDF, failed closed"})
                 return self.reply(app.process(doc, flags, role))
-            if self.path == "/approve": return self.reply(app.approve(d["trace"]))
+            if self.path == "/approve":
+                if d["trace"] not in app.queue: return self.reply({"error": "approval expired, scan again"}, 409)
+                return self.reply(app.approve(d["trace"]))
             if self.path == "/ask": return self.reply(rag.answer(str(d["q"])[:500]))
             if self.path == "/airedteam": return self.reply(redteam_gate.ai_report())
             if self.path == "/asr": return self.reply(asr.run())
             self.reply({}, 404)
         except (ValueError, KeyError, AttributeError): self.reply({"error": "bad request"}, 400)
 
-print(CREDIT, "| http://localhost:8000")
-ThreadingHTTPServer((os.getenv("HOST", "127.0.0.1"), 8000), H).serve_forever()
+handler = H  # Vercel entrypoint
+
+if __name__ == "__main__":
+    print(CREDIT, "| http://localhost:8000")
+    ThreadingHTTPServer((os.getenv("HOST", "127.0.0.1"), 8000), H).serve_forever()
