@@ -24,4 +24,5 @@ again = core.Audit(path)
 assert len(again.log) == 1 and again.verify()
 again.log[0]["input_hash"] = "x"
 assert not again.verify()
+assert core.listed_only("Built APIs in Python. Skills: Docker", ["python", "docker"]) == ["docker"]
 print("rag and audit tests passed")

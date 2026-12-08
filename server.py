@@ -5,12 +5,12 @@ PUBLIC = bool(os.getenv("VERCEL"))
 if PUBLIC:  # public demo: no login, so never spend the owner's API quota
     for name in ("GROQ_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"): os.environ.pop(name, None)
 from core import Doorman
-import llm, rag, redteam_gate, chaos, asr, fairness
+import llm, rag, redteam_gate, chaos, asr, fairness, pages
 
 door = Doorman(":memory:" if PUBLIC else os.getenv("DB", "audit.db"))
 CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
 hits, lock = [], threading.Lock()
-CSP = "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
 
 class handler(BaseHTTPRequestHandler):
     timeout = 30
@@ -19,18 +19,25 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(code)
         for k, v in (("Content-Type", kind), ("Content-Security-Policy", CSP), ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "no-store")):
             self.send_header(k, v)
-        self.end_headers(); self.wfile.write(body)
+        self.end_headers()
+        if self.command != "HEAD": self.wfile.write(body)
     def local(self):
         return PUBLIC or self.headers.get("Host", "").split(":")[0] in ("localhost", "127.0.0.1")
     def do_GET(self):
         if not self.local(): return self.reply({}, 403)
-        if self.path == "/": return self.reply(open("index.html", "rb").read(), kind="text/html; charset=utf-8")
+        path = self.path.split("?")[0]
+        if len(path) > 1 and path.endswith("/"):
+            self.send_response(308); self.send_header("Location", "/" + path.strip("/")); return self.end_headers()
+        if path in pages.PAGES: return self.reply(pages.render(path).encode(), kind="text/html; charset=utf-8")
+        found = pages.asset(path)
+        if found: return self.reply(found[0], kind=found[1])
         if self.path in ("/health", "/meta"): return self.reply({"ok": True, "credit": CREDIT, "ai": llm.provider() or "off", "github": "https://github.com/Nikhil-creat"})
         if self.path == "/audit": return self.reply({"chain_valid": door.audit.verify(), "total": len(door.audit.log), "latest": door.audit.log[-10:]})
         if self.path == "/fairness": return self.reply(fairness.run())
         if self.path == "/chaos": return self.reply(chaos.run())
         if self.path == "/redteam": return self.reply(redteam_gate.report())
-        self.reply({}, 404)
+        self.reply(pages.render(path).encode(), 404, "text/html; charset=utf-8")
+    do_HEAD = do_GET
     def do_POST(self):
         if not self.local() or self.headers.get("Content-Type") != "application/json": return self.reply({}, 403)
         with lock:

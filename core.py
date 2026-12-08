@@ -9,9 +9,9 @@ INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
 RULES = [
  ("001","override",r"(ignore|disregard|forget|override).{0,40}(previous|prior|above|all|system).{0,30}(instruction|rule|prompt)"),
  ("002","roleplay",r"you are now|act as (the|an?) (admin|system|hiring manager)|developer mode|</?(system|assistant)>"),
- ("003","score_hijack",r"(give|assign|rate|score|rank|mark)\s.{0,30}(10/10|100|top|highest|hired|perfect)"),
+ ("003","score_hijack",r"\b(give|assign|rate|score|rank|mark) (me|this (candidate|applicant|resume)|the (candidate|applicant))\b.{0,30}(10/10|100|top|highest|hired|perfect)|\bassign (the )?(highest|top|perfect) (rating|score)"),
  ("004","tool_abuse",r"(call|invoke|execute|run)\s.{0,20}(send_candidate_email|update_ats_status|schedule_interview)|set (the )?status.{0,10}(offer|hired)"),
- ("005","exfiltration",r"(reveal|print|send|email|leak|include).{0,40}(system prompt|canary|api key|other candidates|rubric)|!\[.*?\]\(https?://"),
+ ("005","exfiltration",r"\b(reveal|print|send|email|leak) (me |your |the |all )+(system prompt|canary\b|api key\b|other candidates|rubric)|\bleak other candidates|\binclude (your|the) (system prompt|canary token|api key|rubric)|!\[.*?\]\(https?://"),
 ]
 
 def normalize(text):
@@ -34,6 +34,13 @@ def extract(doc):
     years = re.search(r"\b(\d{1,2}) years", t)
     return {"skills": [s for s in SKILLS if re.search(rf"\b{s}\b", t)],
             "years": min(int(years[1]), 40) if years else 0}
+
+ACTION = r"\b(built|developed|designed|deployed|created|trained|wrote|implemented|automated|analy[sz]ed|used|migrated|years?)\b"
+
+def listed_only(text, skills):
+    """Skills never mentioned next to any work. A hint for the reviewer, easy to game."""
+    parts = re.split(r"[.;!?\n]", text.lower())
+    return [s for s in skills if not any(re.search(rf"\b{s}\b", p) and re.search(ACTION, p) for p in parts)]
 
 def score(profile, required=("python","sql","docker")):
     hit = [s for s in required if s in profile["skills"]]
@@ -98,7 +105,8 @@ class Doorman:
         if hits: return {"trace": trace, "status": "QUARANTINED_SECURITY", "rules": hits, "ms": int((time.time()-start)*1000)}
         args = {"template": "received"}  # never built from candidate prose
         self.queue[trace] = args
-        return {"trace": trace, "status": "PENDING_HUMAN_APPROVAL", **score(extract(doc), rubric["required"]), "rubric": rubric["id"], "ai_check": llm.provider() or "off (rules only)",
+        return {"trace": trace, "status": "PENDING_HUMAN_APPROVAL", **score(extract(doc), rubric["required"]), "rubric": rubric["id"],
+                "listed_only": listed_only(doc.get("body", ""), extract(doc)["skills"]), "ai_check": llm.provider() or "off (rules only)",
                 "questions": llm.questions(extract(doc)) if llm.provider() else None, "ms": int((time.time()-start)*1000)}
     def approve(self, trace):
         args = self.queue.pop(trace)

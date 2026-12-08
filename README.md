@@ -21,6 +21,8 @@ Rule and PDF checks, optional AI judge with Groq/Gemini/Anthropic failover, BM25
 
 Also: plain-language verdict cards with the matched text, and a counterfactual fairness test (`python fairness.py`).
 
+v8: narrower rules after false positives on realistic resume lines, and a work-evidence hint for listed skills.
+
 ## Limits
 
 Prototype with no login; run locally. Rules miss reworded attacks. The audit chain detects edits, not removal of the newest entries. Not built: CNN forensics, LangGraph, MCP policy proxy, Next.js, Postgres, Redis. Keyword stuffing can still inflate scores.
