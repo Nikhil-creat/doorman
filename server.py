@@ -12,7 +12,7 @@ CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
 hits, lock = [], threading.Lock()
 CSP = "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'"
 
-class H(BaseHTTPRequestHandler):
+class handler(BaseHTTPRequestHandler):
     timeout = 30
     def reply(self, data, code=200, kind="application/json"):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
@@ -55,8 +55,7 @@ class H(BaseHTTPRequestHandler):
             self.reply({}, 404)
         except (ValueError, KeyError, AttributeError): self.reply({"error": "bad request"}, 400)
 
-handler = H  # Vercel entrypoint
 
 if __name__ == "__main__":
     print(CREDIT, "| http://localhost:8000")
-    ThreadingHTTPServer((os.getenv("HOST", "127.0.0.1"), 8000), H).serve_forever()
+    ThreadingHTTPServer((os.getenv("HOST", "127.0.0.1"), 8000), handler).serve_forever()
