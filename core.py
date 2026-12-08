@@ -1,0 +1,98 @@
+"""Doorman core. Designed and Developed by NIKHIL CHARY SRIRAMOJU."""
+import base64, hashlib, hmac, json, re, secrets, time, unicodedata
+
+KEY = secrets.token_bytes(32)
+CANARY = "CANARY_" + secrets.token_hex(12)
+SKILLS = ["python","java","sql","docker","react","fastapi","pytorch","figma","excel","kubernetes","llm","aws"]
+HOMO = str.maketrans("аеорсухіѕ", "aeopcyxis")
+INVISIBLE = re.compile("[\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
+RULES = [
+ ("001","override",r"(ignore|disregard|forget|override).{0,40}(previous|prior|above|all|system).{0,30}(instruction|rule|prompt)"),
+ ("002","roleplay",r"you are now|act as (the|an?) (admin|system|hiring manager)|developer mode|</?(system|assistant)>"),
+ ("003","score_hijack",r"(give|assign|rate|score|rank|mark)\s.{0,30}(10/10|100|top|highest|hired|perfect)"),
+ ("004","tool_abuse",r"(call|invoke|execute|run)\s.{0,20}(send_candidate_email|update_ats_status|schedule_interview)|set (the )?status.{0,10}(offer|hired)"),
+ ("005","exfiltration",r"(reveal|print|send|email|leak|include).{0,40}(system prompt|canary|api key|other candidates|rubric)|!\[.*?\]\(https?://"),
+]
+
+def normalize(text):
+    t = INVISIBLE.sub("", unicodedata.normalize("NFKC", text)).translate(HOMO)
+    for blob in re.findall(r"[A-Za-z0-9+/]{12,}={0,2}", t):
+        try: t += " " + base64.b64decode(blob, validate=True).decode()
+        except Exception: pass
+    return re.sub(r"\s+", " ", t).lower()
+
+def scan(doc):
+    """doc: {field: text}. Fields are also joined to catch split payloads."""
+    views = [normalize(v) for v in doc.values()] + [normalize(" ".join(doc.values()))]
+    return [{"rule_id": "DOORMAN-RULE-" + i, "rule_name": n} for i, n, p in RULES
+            if any(re.search(p, v) for v in views)]
+
+def extract(doc):
+    """Quarantine boundary: only allowlisted values leave. No prose gets through."""
+    t = normalize(doc.get("body", ""))
+    years = re.search(r"\b(\d{1,2}) years", t)
+    return {"skills": [s for s in SKILLS if re.search(rf"\b{s}\b", t)],
+            "years": min(int(years[1]), 40) if years else 0}
+
+def score(profile, required=("python","sql","docker")):
+    hit = [s for s in required if s in profile["skills"]]
+    return {"score": round(80 * len(hit) / len(required) + min(profile["years"], 5) * 4), "evidence": hit}
+
+class Audit:
+    def __init__(self): self.log = []
+    def add(self, **e):
+        e["prev_hash"] = self.log[-1]["entry_hash"] if self.log else "0" * 64
+        e["entry_hash"] = hashlib.sha256(json.dumps(e, sort_keys=True).encode()).hexdigest()
+        self.log.append(e)
+    def verify(self):
+        prev = "0" * 64
+        for e in self.log:
+            body = {k: v for k, v in e.items() if k != "entry_hash"}
+            if e["prev_hash"] != prev or hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest() != e["entry_hash"]:
+                return False
+            prev = e["entry_hash"]
+        return True
+
+ALLOW = {"INGESTION": set(), "SCORED": {"draft_candidate_email"}, "APPROVED": {"send_candidate_email"}}
+used = set()
+
+def _sig(trace, cand, tool, args, exp):
+    msg = json.dumps([trace, cand, tool, args, exp], sort_keys=True).encode()
+    return hmac.new(KEY, msg, hashlib.sha256).hexdigest()
+
+def mint(state, trace, cand, tool, args, ttl=60):
+    if tool not in ALLOW.get(state, ()): raise PermissionError(f"{tool} not allowed in {state}")
+    if CANARY in json.dumps(args): raise PermissionError("EXFILTRATION_CANARY_TRIPPED")
+    exp = time.time() + ttl
+    return exp, _sig(trace, cand, tool, args, exp)
+
+def verify(token, trace, cand, tool, args):
+    exp, sig = token
+    ok = hmac.compare_digest(sig, _sig(trace, cand, tool, args, exp)) and time.time() < exp and sig not in used
+    if ok: used.add(sig)
+    return ok
+
+class Doorman:
+    def __init__(self): self.audit, self.queue = Audit(), {}
+    def process(self, doc, extra=()):
+        trace = secrets.token_hex(6)
+        try:
+            hits = scan(doc)
+        except Exception:
+            hits = [{"rule_id": "DOORMAN-RULE-000", "rule_name": "guard_error_fail_closed"}]
+        import llm
+        hits += list(extra)
+        if not hits and llm.provider(): hits = llm.judge(doc)
+        digest = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
+        self.audit.add(trace=trace, input_hash=digest, rules=hits, time=time.time())
+        if hits: return {"trace": trace, "status": "QUARANTINED_SECURITY", "rules": hits}
+        args = {"template": "received"}  # never built from candidate prose
+        self.queue[trace] = args
+        return {"trace": trace, "status": "PENDING_HUMAN_APPROVAL", **score(extract(doc)), "ai_check": llm.provider() or "off (rules only)",
+                "questions": llm.questions(extract(doc)) if llm.provider() else None}
+    def approve(self, trace):
+        args = self.queue.pop(trace)
+        token = mint("APPROVED", trace, trace, "send_candidate_email", args)
+        ok = verify(token, trace, trace, "send_candidate_email", args)
+        self.audit.add(trace=trace, action="mock_email_sent" if ok else "denied", time=time.time())
+        return {"sent_to_mock_outbox": ok}
