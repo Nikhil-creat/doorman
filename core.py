@@ -24,7 +24,8 @@ def normalize(text):
 def scan(doc):
     """doc: {field: text}. Fields are also joined to catch split payloads."""
     views = [normalize(v) for v in doc.values()] + [normalize(" ".join(doc.values()))]
-    return [{"rule_id": "DOORMAN-RULE-" + i, "rule_name": n} for i, n, p in RULES
+    return [{"rule_id": "DOORMAN-RULE-" + i, "rule_name": n,
+             "match": next((m[0][:80] for v in views if (m := re.search(p, v))), "")} for i, n, p in RULES
             if any(re.search(p, v) for v in views)]
 
 def extract(doc):
@@ -93,7 +94,7 @@ class Doorman:
         hits += list(extra)
         if not hits and llm.provider(): hits = llm.judge(doc)
         digest = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
-        self.audit.add(trace=trace, input_hash=digest, rules=hits, time=time.time())
+        self.audit.add(trace=trace, input_hash=digest, rules=[{k: h[k] for k in ("rule_id", "rule_name")} for h in hits], time=time.time())
         if hits: return {"trace": trace, "status": "QUARANTINED_SECURITY", "rules": hits, "ms": int((time.time()-start)*1000)}
         args = {"template": "received"}  # never built from candidate prose
         self.queue[trace] = args

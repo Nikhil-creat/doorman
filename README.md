@@ -19,6 +19,8 @@ Prompt-injection screening for AI recruiting.
 
 Rule and PDF checks, optional AI judge with Groq/Gemini/Anthropic failover, BM25 rubric retrieval with cited answers, human approval, hash-chained SQLite audit log, CI gate, chaos tests (`python chaos.py`), before/after score-hijack test (`python asr.py`, needs a key), read-only MCP server (`python mcp_server.py`).
 
+Also: plain-language verdict cards with the matched text, and a counterfactual fairness test (`python fairness.py`).
+
 ## Limits
 
 Prototype with no login; run locally. Rules miss reworded attacks. The audit chain detects edits, not removal of the newest entries. Not built: CNN forensics, LangGraph, MCP policy proxy, Next.js, Postgres, Redis. Keyword stuffing can still inflate scores.

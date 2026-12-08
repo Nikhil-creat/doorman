@@ -5,7 +5,7 @@ PUBLIC = bool(os.getenv("VERCEL"))
 if PUBLIC:  # public demo: no login, so never spend the owner's API quota
     for name in ("GROQ_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY"): os.environ.pop(name, None)
 from core import Doorman
-import llm, rag, redteam_gate, chaos, asr
+import llm, rag, redteam_gate, chaos, asr, fairness
 
 door = Doorman(":memory:" if PUBLIC else os.getenv("DB", "audit.db"))
 CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
@@ -27,6 +27,7 @@ class handler(BaseHTTPRequestHandler):
         if self.path == "/": return self.reply(open("index.html", "rb").read(), kind="text/html; charset=utf-8")
         if self.path in ("/health", "/meta"): return self.reply({"ok": True, "credit": CREDIT, "ai": llm.provider() or "off", "github": "https://github.com/Nikhil-creat"})
         if self.path == "/audit": return self.reply({"chain_valid": door.audit.verify(), "total": len(door.audit.log), "latest": door.audit.log[-10:]})
+        if self.path == "/fairness": return self.reply(fairness.run())
         if self.path == "/chaos": return self.reply(chaos.run())
         if self.path == "/redteam": return self.reply(redteam_gate.report())
         self.reply({}, 404)
