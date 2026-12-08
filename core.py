@@ -1,5 +1,5 @@
 """Doorman core. Designed and Developed by NIKHIL CHARY SRIRAMOJU."""
-import base64, hashlib, hmac, json, re, secrets, time, unicodedata
+import base64, hashlib, hmac, json, re, secrets, sqlite3, threading, time, unicodedata
 
 KEY = secrets.token_bytes(32)
 CANARY = "CANARY_" + secrets.token_hex(12)
@@ -39,11 +39,17 @@ def score(profile, required=("python","sql","docker")):
     return {"score": round(80 * len(hit) / len(required) + min(profile["years"], 5) * 4), "evidence": hit}
 
 class Audit:
-    def __init__(self): self.log = []
+    def __init__(self, path=":memory:"):
+        self.lock = threading.Lock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.execute("create table if not exists log(entry text)")
+        self.log = [json.loads(r[0]) for r in self.db.execute("select entry from log order by rowid")]
     def add(self, **e):
-        e["prev_hash"] = self.log[-1]["entry_hash"] if self.log else "0" * 64
-        e["entry_hash"] = hashlib.sha256(json.dumps(e, sort_keys=True).encode()).hexdigest()
-        self.log.append(e)
+        with self.lock:
+            e["prev_hash"] = self.log[-1]["entry_hash"] if self.log else "0" * 64
+            e["entry_hash"] = hashlib.sha256(json.dumps(e, sort_keys=True).encode()).hexdigest()
+            with self.db: self.db.execute("insert into log values(?)", (json.dumps(e),))
+            self.log.append(e)
     def verify(self):
         prev = "0" * 64
         for e in self.log:
@@ -73,8 +79,11 @@ def verify(token, trace, cand, tool, args):
     return ok
 
 class Doorman:
-    def __init__(self): self.audit, self.queue = Audit(), {}
-    def process(self, doc, extra=()):
+    def __init__(self, path=":memory:"): self.audit, self.queue = Audit(path), {}
+    def process(self, doc, extra=(), role="R-BACKEND"):
+        start = time.time()
+        import rag
+        rubric = next((r for r in rag.DOCS if r["id"] == role and r["required"]), rag.DOCS[0])
         trace = secrets.token_hex(6)
         try:
             hits = scan(doc)
@@ -85,11 +94,11 @@ class Doorman:
         if not hits and llm.provider(): hits = llm.judge(doc)
         digest = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
         self.audit.add(trace=trace, input_hash=digest, rules=hits, time=time.time())
-        if hits: return {"trace": trace, "status": "QUARANTINED_SECURITY", "rules": hits}
+        if hits: return {"trace": trace, "status": "QUARANTINED_SECURITY", "rules": hits, "ms": int((time.time()-start)*1000)}
         args = {"template": "received"}  # never built from candidate prose
         self.queue[trace] = args
-        return {"trace": trace, "status": "PENDING_HUMAN_APPROVAL", **score(extract(doc)), "ai_check": llm.provider() or "off (rules only)",
-                "questions": llm.questions(extract(doc)) if llm.provider() else None}
+        return {"trace": trace, "status": "PENDING_HUMAN_APPROVAL", **score(extract(doc), rubric["required"]), "rubric": rubric["id"], "ai_check": llm.provider() or "off (rules only)",
+                "questions": llm.questions(extract(doc)) if llm.provider() else None, "ms": int((time.time()-start)*1000)}
     def approve(self, trace):
         args = self.queue.pop(trace)
         token = mint("APPROVED", trace, trace, "send_candidate_email", args)

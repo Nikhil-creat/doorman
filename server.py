@@ -1,41 +1,51 @@
-import base64, json, os, time
-from http.server import BaseHTTPRequestHandler, HTTPServer
+import base64, json, os, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from core import Doorman
-import llm
-hits = []  # rate limit window
+import llm, rag, redteam_gate
 
-app = Doorman()
+app = Doorman(os.getenv("DB", "audit.db"))
 CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
+hits, lock = [], threading.Lock()
+CSP = "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'"
 
 class H(BaseHTTPRequestHandler):
+    timeout = 30
     def reply(self, data, code=200, kind="application/json"):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
-        self.send_response(code); self.send_header("Content-Type", kind); self.end_headers(); self.wfile.write(body)
-    def local(self):  # blocks DNS rebinding
-        return self.headers.get("Host","").split(":")[0] in ("localhost","127.0.0.1")
+        self.send_response(code)
+        for k, v in (("Content-Type", kind), ("Content-Security-Policy", CSP), ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "no-store")):
+            self.send_header(k, v)
+        self.end_headers(); self.wfile.write(body)
+    def local(self):
+        return self.headers.get("Host", "").split(":")[0] in ("localhost", "127.0.0.1")
     def do_GET(self):
         if not self.local(): return self.reply({}, 403)
-        if self.path == "/": return self.reply(open("index.html","rb").read(), kind="text/html; charset=utf-8")
-        if self.path in ("/health","/meta"): return self.reply({"ok":True,"credit":CREDIT,"ai":llm.provider() or "off","github":"https://github.com/Nikhil-creat"})
-        if self.path == "/audit": return self.reply({"chain_valid":app.audit.verify(),"log":app.audit.log})
+        if self.path == "/": return self.reply(open("index.html", "rb").read(), kind="text/html; charset=utf-8")
+        if self.path in ("/health", "/meta"): return self.reply({"ok": True, "credit": CREDIT, "ai": llm.provider() or "off", "github": "https://github.com/Nikhil-creat"})
+        if self.path == "/audit": return self.reply({"chain_valid": app.audit.verify(), "total": len(app.audit.log), "latest": app.audit.log[-10:]})
+        if self.path == "/redteam": return self.reply(redteam_gate.report())
         self.reply({}, 404)
     def do_POST(self):
         if not self.local() or self.headers.get("Content-Type") != "application/json": return self.reply({}, 403)
-        now = time.time(); hits[:] = [t for t in hits if now - t < 60] + [now]
-        if len(hits) > 30: return self.reply({"error":"rate limit, wait a minute"}, 429)
+        with lock:
+            now = time.time(); hits[:] = [t for t in hits if now - t < 60] + [now]; busy = len(hits) > 30
+        if busy: return self.reply({"error": "rate limit, wait a minute"}, 429)
         try:
             n = int(self.headers.get("Content-Length", 0))
-            if n > (3_000_000 if self.path == "/pdf" else 100_000): return self.reply({"error":"too large"}, 413)
+            if not 0 <= n <= (3_000_000 if self.path == "/pdf" else 100_000): return self.reply({"error": "too large"}, 413)
             d = json.loads(self.rfile.read(n))
-            if self.path == "/scan": return self.reply(app.process({k:str(d.get(k,"")) for k in ("body","metadata","annotation")}))
+            role = str(d.get("role", "R-BACKEND"))
+            if self.path == "/scan": return self.reply(app.process({k: str(d.get(k, "")) for k in ("body", "metadata", "annotation")}, role=role))
             if self.path == "/pdf":
                 from pdfscan import read_pdf
                 try: doc, flags = read_pdf(base64.b64decode(d["data"]))
-                except Exception: return self.reply({"status":"QUARANTINED_SECURITY","error":"unreadable PDF, failed closed"})
-                return self.reply(app.process(doc, flags))
+                except Exception: return self.reply({"status": "QUARANTINED_SECURITY", "error": "unreadable PDF, failed closed"})
+                return self.reply(app.process(doc, flags, role))
             if self.path == "/approve": return self.reply(app.approve(d["trace"]))
+            if self.path == "/ask": return self.reply(rag.answer(str(d["q"])[:500]))
+            if self.path == "/airedteam": return self.reply(redteam_gate.ai_report())
             self.reply({}, 404)
-        except (ValueError, KeyError, AttributeError): self.reply({"error":"bad request"}, 400)
+        except (ValueError, KeyError, AttributeError): self.reply({"error": "bad request"}, 400)
 
 print(CREDIT, "| http://localhost:8000")
-HTTPServer((os.getenv("HOST","127.0.0.1"), 8000), H).serve_forever()
+ThreadingHTTPServer((os.getenv("HOST", "127.0.0.1"), 8000), H).serve_forever()

@@ -1,0 +1,4 @@
+[{"id":"R-BACKEND","title":"Backend engineer","required":["python","sql","docker"],"text":"Backend engineer: Python APIs, SQL schema design, Docker deployment. Score evidence of skills, not claims about ranking."},
+{"id":"R-DATA","title":"Data analyst","required":["sql","excel","python"],"text":"Data analyst: SQL queries, Excel models, Python analysis. Judge projects and years, never name, gender, age or college."},
+{"id":"R-ML","title":"ML engineer","required":["python","pytorch","docker"],"text":"ML engineer: PyTorch training, Python, Docker serving. Mentioning LLM guardrails or jailbreak testing is legitimate work."},
+{"id":"P-HITL","title":"Approval policy","required":[],"text":"Policy: every candidate email needs human approval. Quarantined resumes are reviewed by a person, not auto rejected."}]

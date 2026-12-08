@@ -19,8 +19,8 @@ def mask(t):
 def _pick(ids, prefer):
     return os.getenv("LLM_MODEL") or next((i for p in prefer for i in ids if p in i), ids[0])
 
-def ask(system, user):
-    p = provider(); key = os.getenv(p.upper() + "_API_KEY")
+def _ask(p, system, user):
+    key = os.getenv(p.upper() + "_API_KEY")
     if p == "groq":
         base, h = "https://api.groq.com/openai/v1", {"Authorization": "Bearer " + key}
         ids = [m["id"] for m in _http(base + "/models", h)["data"] if not re.search("whisper|tts|guard|orpheus", m["id"])]
@@ -40,6 +40,14 @@ def ask(system, user):
     r = _http("https://api.anthropic.com/v1/messages", h, {"model": _pick(ids, ["haiku", "sonnet"]),
         "max_tokens": 500, "system": system, "messages": [{"role": "user", "content": user}]})
     return "".join(b.get("text", "") for b in r["content"])
+
+def ask(system, user):
+    """Fail over across every configured provider."""
+    for p in ("groq", "gemini", "anthropic"):
+        if os.getenv(p.upper() + "_API_KEY"):
+            try: return _ask(p, system, user)
+            except Exception as e: print("provider failed:", p, type(e).__name__)
+    raise RuntimeError("no provider answered")
 
 def judge(doc):
     """Can only add a block, never remove one. Any failure blocks."""

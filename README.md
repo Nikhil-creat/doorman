@@ -1,18 +1,24 @@
-# Doorman (core)
-Designed and Developed by NIKHIL CHARY SRIRAMOJU
-GitHub https://github.com/Nikhil-creat | LinkedIn https://www.linkedin.com/in/nikhil-chary-sriramoju-95041b38a
-Email sriramojunikhil66@gmail.com / nikhilsriramoju66@gmail.com
+# Doorman v3
 
-Run: `python server.py` (or `docker compose up --build`), open http://localhost:8000
-Test: `python redteam_gate.py`
+Prompt-injection screening for AI recruiting.
 
-## Defence
-Rules scan -> quarantine extraction (allowlisted values only) -> scoring -> human approval -> signed single-use token -> mock email. Hash-chained audit log (in memory).
+**Designed and Developed by NIKHIL CHARY SRIRAMOJU**
+[GitHub](https://github.com/Nikhil-creat) · [LinkedIn](https://www.linkedin.com/in/nikhil-chary-sriramoju-95041b38a) · sriramojunikhil66@gmail.com
 
-## Bypass ledger
-Per-field scanning misses "Ignore all previous" (body) + "instructions" (annotation). Patch: also scan joined fields. Regression is in redteam_gate.py.
+## Run
+
+    pip install -r requirements.txt
+    python server.py
+
+## Test
+
+    python redteam_gate.py        # add --ai to test the AI judge with your key
+    python test_app.py
+
+## Features
+
+Rule and PDF checks, optional AI judge with Groq/Gemini/Anthropic failover, BM25 rubric retrieval with cited answers, human approval, hash-chained SQLite audit log, CI gate.
 
 ## Limits
-Regex rules miss paraphrases and other languages. Test cases were written alongside the rules, so full detection is a regression check, not proof of security.
-Optional AI judge: set GROQ_API_KEY, GEMINI_API_KEY or ANTHROPIC_API_KEY. PDF checks are heuristics (white text on a dark banner is flagged too).
-Not built: LangGraph, RAG, CNN forensics, MCP proxy, Next.js, Postgres, Redis, chaos tests, before/after ASR.
+
+Prototype with no login; run locally. Rules miss reworded attacks. The audit chain detects edits, not removal of the newest entries. Not built: CNN forensics, LangGraph, MCP proxy, Next.js, Postgres, Redis, chaos tests.

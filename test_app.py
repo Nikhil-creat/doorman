@@ -14,3 +14,14 @@ for reply, blocked in [('{"injection": false}', False), ('{"injection": true}', 
 llm.ask = lambda s, u: core.CANARY
 assert llm.questions({}) == "withheld by output scanner"
 print("all app tests passed")
+
+import rag, tempfile
+del os.environ["GROQ_API_KEY"]
+assert rag.search("email approval")[0]["id"] == "P-HITL"
+path = tempfile.mktemp()
+core.Doorman(path).process({"body": "python"})
+again = core.Audit(path)
+assert len(again.log) == 1 and again.verify()
+again.log[0]["input_hash"] = "x"
+assert not again.verify()
+print("rag and audit tests passed")
