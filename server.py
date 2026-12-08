@@ -7,7 +7,7 @@ if PUBLIC:  # public demo: no login, so never spend the owner's API quota
 from core import Doorman
 import llm, rag, redteam_gate, chaos, asr
 
-app = Doorman(":memory:" if PUBLIC else os.getenv("DB", "audit.db"))
+door = Doorman(":memory:" if PUBLIC else os.getenv("DB", "audit.db"))
 CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
 hits, lock = [], threading.Lock()
 CSP = "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'"
@@ -26,7 +26,7 @@ class H(BaseHTTPRequestHandler):
         if not self.local(): return self.reply({}, 403)
         if self.path == "/": return self.reply(open("index.html", "rb").read(), kind="text/html; charset=utf-8")
         if self.path in ("/health", "/meta"): return self.reply({"ok": True, "credit": CREDIT, "ai": llm.provider() or "off", "github": "https://github.com/Nikhil-creat"})
-        if self.path == "/audit": return self.reply({"chain_valid": app.audit.verify(), "total": len(app.audit.log), "latest": app.audit.log[-10:]})
+        if self.path == "/audit": return self.reply({"chain_valid": door.audit.verify(), "total": len(door.audit.log), "latest": door.audit.log[-10:]})
         if self.path == "/chaos": return self.reply(chaos.run())
         if self.path == "/redteam": return self.reply(redteam_gate.report())
         self.reply({}, 404)
@@ -40,15 +40,15 @@ class H(BaseHTTPRequestHandler):
             if not 0 <= n <= (3_000_000 if self.path == "/pdf" else 100_000): return self.reply({"error": "too large"}, 413)
             d = json.loads(self.rfile.read(n))
             role = str(d.get("role", "R-BACKEND"))
-            if self.path == "/scan": return self.reply(app.process({k: str(d.get(k, "")) for k in ("body", "metadata", "annotation")}, role=role))
+            if self.path == "/scan": return self.reply(door.process({k: str(d.get(k, "")) for k in ("body", "metadata", "annotation")}, role=role))
             if self.path == "/pdf":
                 from pdfscan import read_pdf
                 try: doc, flags = read_pdf(base64.b64decode(d["data"]))
                 except Exception: return self.reply({"status": "QUARANTINED_SECURITY", "error": "unreadable PDF, failed closed"})
-                return self.reply(app.process(doc, flags, role))
+                return self.reply(door.process(doc, flags, role))
             if self.path == "/approve":
-                if d["trace"] not in app.queue: return self.reply({"error": "approval expired, scan again"}, 409)
-                return self.reply(app.approve(d["trace"]))
+                if d["trace"] not in door.queue: return self.reply({"error": "approval expired, scan again"}, 409)
+                return self.reply(door.approve(d["trace"]))
             if self.path == "/ask": return self.reply(rag.answer(str(d["q"])[:500]))
             if self.path == "/airedteam": return self.reply(redteam_gate.ai_report())
             if self.path == "/asr": return self.reply(asr.run())
