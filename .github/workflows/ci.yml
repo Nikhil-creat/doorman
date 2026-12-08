@@ -10,4 +10,4 @@ jobs:
       - uses: actions/setup-python@v5
         with: {python-version: "3.12"}
       - run: pip install -r requirements.txt
-      - run: python redteam_gate.py && python test_app.py
+      - run: python redteam_gate.py && python test_app.py && python chaos.py

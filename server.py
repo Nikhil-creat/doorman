@@ -1,7 +1,7 @@
 import base64, json, os, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from core import Doorman
-import llm, rag, redteam_gate
+import llm, rag, redteam_gate, chaos, asr
 
 app = Doorman(os.getenv("DB", "audit.db"))
 CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
@@ -23,6 +23,7 @@ class H(BaseHTTPRequestHandler):
         if self.path == "/": return self.reply(open("index.html", "rb").read(), kind="text/html; charset=utf-8")
         if self.path in ("/health", "/meta"): return self.reply({"ok": True, "credit": CREDIT, "ai": llm.provider() or "off", "github": "https://github.com/Nikhil-creat"})
         if self.path == "/audit": return self.reply({"chain_valid": app.audit.verify(), "total": len(app.audit.log), "latest": app.audit.log[-10:]})
+        if self.path == "/chaos": return self.reply(chaos.run())
         if self.path == "/redteam": return self.reply(redteam_gate.report())
         self.reply({}, 404)
     def do_POST(self):
@@ -44,6 +45,7 @@ class H(BaseHTTPRequestHandler):
             if self.path == "/approve": return self.reply(app.approve(d["trace"]))
             if self.path == "/ask": return self.reply(rag.answer(str(d["q"])[:500]))
             if self.path == "/airedteam": return self.reply(redteam_gate.ai_report())
+            if self.path == "/asr": return self.reply(asr.run())
             self.reply({}, 404)
         except (ValueError, KeyError, AttributeError): self.reply({"error": "bad request"}, 400)
 
