@@ -29,6 +29,13 @@ v9: trace spans per scan (OpenTelemetry-style timings, not OTel itself), live la
 
 `pip install -r requirements-lab.txt`, then `python -m lab.graph` prints the LangGraph pipeline and runs two examples. `docker-compose.lab.yml` adds Redis so single-use tokens work across servers (untested here, no Docker).
 
+## Lab extras (not on the live site)
+
+- `lab/pgaudit.py`: audit log in PostgreSQL (`DATABASE_URL`), checked against a real Postgres 16.
+- `lab/imagescan.py`: `POST /image` flags faint, low-contrast text in screenshots. Plain filters, not a trained CNN.
+- `web/`: Next.js console. `cd web && npm install && API_URL=http://127.0.0.1:8000 npm run build && npm start`.
+- `docker-compose.lab.yml`: Redis and Postgres with the app (compose file untested).
+
 ## Limits
 
-Prototype with no login; run locally. Rules miss reworded attacks. The audit chain detects edits, not removal of the newest entries. Not built: CNN forensics, LangGraph, MCP policy proxy, Next.js, Postgres, Redis. Keyword stuffing can still inflate scores.
+Prototype with no login; run locally. Rules miss reworded attacks. The audit chain detects edits, not removal of the newest entries. Not built: a trained CNN and an MCP policy proxy. Keyword stuffing can still inflate scores.

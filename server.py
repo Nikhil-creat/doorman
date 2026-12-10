@@ -9,7 +9,10 @@ import llm, rag, redteam_gate, chaos, asr, fairness, pages
 
 if os.getenv("REDIS_URL"):
     from lab import tokenstore; tokenstore.install()
-door = Doorman(":memory:" if PUBLIC else os.getenv("DB", "audit.db"))
+audit = None
+if os.getenv("DATABASE_URL") and not PUBLIC:
+    from lab.pgaudit import PgAudit; audit = PgAudit(os.environ["DATABASE_URL"])
+door = Doorman(":memory:" if PUBLIC else os.getenv("DB", "audit.db"), audit=audit)
 CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
 hits, lock = [], threading.Lock()
 CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
@@ -48,7 +51,7 @@ class handler(BaseHTTPRequestHandler):
         if busy: return self.reply({"error": "rate limit, wait a minute"}, 429)
         try:
             n = int(self.headers.get("Content-Length", 0))
-            if not 0 <= n <= (3_000_000 if self.path == "/pdf" else 100_000): return self.reply({"error": "too large"}, 413)
+            if not 0 <= n <= (3_000_000 if self.path in ("/pdf", "/image") else 100_000): return self.reply({"error": "too large"}, 413)
             d = json.loads(self.rfile.read(n))
             role = str(d.get("role", "R-BACKEND"))
             if self.path == "/scan": return self.reply(door.process({k: str(d.get(k, "")) for k in ("body", "metadata", "annotation")}, role=role))
@@ -57,6 +60,12 @@ class handler(BaseHTTPRequestHandler):
                 try: doc, flags = read_pdf(base64.b64decode(d["data"]))
                 except Exception: return self.reply({"status": "QUARANTINED_SECURITY", "error": "unreadable PDF, failed closed"})
                 return self.reply(door.process(doc, flags, role))
+            if self.path == "/image":
+                try: from lab import imagescan
+                except ImportError: return self.reply({"error": "image scan is not installed on this deployment"}, 501)
+                try: r = imagescan.scan_image(base64.b64decode(d["data"]))
+                except Exception: return self.reply({"status": "QUARANTINED_SECURITY", "error": "unreadable image, failed closed"})
+                door.audit.add(action="image_scan", status=r["status"], time=time.time()); return self.reply(r)
             if self.path == "/approve":
                 if d["trace"] not in door.queue: return self.reply({"error": "approval expired, scan again"}, 409)
                 return self.reply(door.approve(d["trace"]))

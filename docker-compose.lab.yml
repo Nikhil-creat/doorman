@@ -1,4 +1,10 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: doorman
+      POSTGRES_PASSWORD: "${PG_PASSWORD:?set PG_PASSWORD first}"
+      POSTGRES_DB: doorman
   redis:
     image: redis:7-alpine
   doorman:
@@ -6,5 +12,6 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     environment:
       REDIS_URL: redis://redis:6379
+      DATABASE_URL: "postgresql://doorman:${PG_PASSWORD}@postgres/doorman"
       DOORMAN_KEY: "${DOORMAN_KEY:?set DOORMAN_KEY first}"
-    depends_on: [redis]
+    depends_on: [redis, postgres]

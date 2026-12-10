@@ -90,8 +90,8 @@ def verify(token, trace, cand, tool, args):
     return ok and claim(sig)
 
 class Doorman:
-    def __init__(self, path=":memory:"):
-        self.audit, self.queue, self.timings = Audit(path), {}, []
+    def __init__(self, path=":memory:", audit=None):
+        self.audit, self.queue, self.timings = audit or Audit(path), {}, []
     def process(self, doc, extra=(), role="R-BACKEND"):
         import llm, rag
         start, spans = time.time(), []

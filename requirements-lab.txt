@@ -1,3 +1,6 @@
 -r requirements.txt
 langgraph
 redis
+psycopg2-binary
+numpy
+pillow
