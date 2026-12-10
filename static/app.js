@@ -30,6 +30,11 @@ if ($("run")) {
       const ai = (r.rules || []).some(x => x.rule_id.includes("LLM"));
       doors[ai ? 1 : 0].className = "stop";
     }
+    if (r.spans) {
+      make("h3", "Trace " + r.trace + " (" + r.ms + " ms)", out);
+      const total = Math.max(...r.spans.map(s => s.ms), 1);
+      r.spans.forEach(s => { const row = make("div", s.name + " " + s.ms + " ms", out); row.className = "span"; row.style.setProperty("--w", Math.max(4, s.ms / total * 100) + "%"); });
+    }
     (r.rules || []).forEach(x => make("p", `${x.rule_id} ${x.rule_name}${x.match ? ": “" + x.match + "”" : ""}`, out));
     if (r.error) make("p", r.error, out);
   };

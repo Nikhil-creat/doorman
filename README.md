@@ -23,6 +23,8 @@ Also: plain-language verdict cards with the matched text, and a counterfactual f
 
 v8: narrower rules after false positives on realistic resume lines, and a work-evidence hint for listed skills.
 
+v9: trace spans per scan (OpenTelemetry-style timings, not OTel itself), live latency metrics, stricter response headers.
+
 ## Limits
 
 Prototype with no login; run locally. Rules miss reworded attacks. The audit chain detects edits, not removal of the newest entries. Not built: CNN forensics, LangGraph, MCP policy proxy, Next.js, Postgres, Redis. Keyword stuffing can still inflate scores.

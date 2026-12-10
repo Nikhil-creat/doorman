@@ -12,3 +12,4 @@ select,textarea,input{width:100%;font:inherit;color:inherit;background:#0a0d1f;b
 #out,.out{overflow-wrap:anywhere}dl{margin:6px 0 6px 8px;border-left:2px solid var(--line);padding-left:12px}dt{color:var(--mute);font-size:.85rem}dd{margin:0 0 6px}meter{width:100%}
 footer{border-top:1px solid var(--line);margin-top:48px;padding:20px 0 32px;color:var(--mute)}
 @media(prefers-reduced-motion:reduce){.doors div:before{display:none}}
+.span{font-size:.85rem;color:var(--mute);margin:4px 0;padding:2px 8px;background:linear-gradient(90deg,#5cf2c244 var(--w),transparent var(--w));border-left:3px solid var(--go)}

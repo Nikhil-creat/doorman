@@ -17,7 +17,7 @@ class handler(BaseHTTPRequestHandler):
     def reply(self, data, code=200, kind="application/json"):
         body = data if isinstance(data, bytes) else json.dumps(data).encode()
         self.send_response(code)
-        for k, v in (("Content-Type", kind), ("Content-Security-Policy", CSP), ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "no-store")):
+        for k, v in (("Content-Type", kind), ("Content-Security-Policy", CSP), ("X-Content-Type-Options", "nosniff"), ("Cache-Control", "no-store"), ("Referrer-Policy", "no-referrer"), ("Permissions-Policy", "camera=(), microphone=(), geolocation=()")):
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD": self.wfile.write(body)
@@ -33,6 +33,7 @@ class handler(BaseHTTPRequestHandler):
         if found: return self.reply(found[0], kind=found[1])
         if self.path in ("/health", "/meta"): return self.reply({"ok": True, "credit": CREDIT, "ai": llm.provider() or "off", "github": "https://github.com/Nikhil-creat"})
         if self.path == "/audit": return self.reply({"chain_valid": door.audit.verify(), "total": len(door.audit.log), "latest": door.audit.log[-10:]})
+        if self.path == "/metrics": return self.reply(door.metrics())
         if self.path == "/fairness": return self.reply(fairness.run())
         if self.path == "/chaos": return self.reply(chaos.run())
         if self.path == "/redteam": return self.reply(redteam_gate.report())

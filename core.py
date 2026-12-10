@@ -87,27 +87,37 @@ def verify(token, trace, cand, tool, args):
     return ok
 
 class Doorman:
-    def __init__(self, path=":memory:"): self.audit, self.queue = Audit(path), {}
+    def __init__(self, path=":memory:"):
+        self.audit, self.queue, self.timings = Audit(path), {}, []
     def process(self, doc, extra=(), role="R-BACKEND"):
-        start = time.time()
-        import rag
+        import llm, rag
+        start, spans = time.time(), []
+        def step(name, fn):
+            t = time.time(); out = fn(); spans.append({"name": name, "ms": round((time.time() - t) * 1000, 1)}); return out
         rubric = next((r for r in rag.DOCS if r["id"] == role and r["required"]), rag.DOCS[0])
         trace = secrets.token_hex(6)
         try:
-            hits = scan(doc)
+            hits = step("rules", lambda: scan(doc))
         except Exception:
             hits = [{"rule_id": "DOORMAN-RULE-000", "rule_name": "guard_error_fail_closed"}]
-        import llm
         hits += list(extra)
-        if not hits and llm.provider(): hits = llm.judge(doc)
+        if not hits and llm.provider(): hits = step("ai_judge", lambda: llm.judge(doc))
         digest = hashlib.sha256(json.dumps(doc, sort_keys=True).encode()).hexdigest()
         self.audit.add(trace=trace, input_hash=digest, rules=[{k: h[k] for k in ("rule_id", "rule_name")} for h in hits], time=time.time())
-        if hits: return {"trace": trace, "status": "QUARANTINED_SECURITY", "rules": hits, "ms": int((time.time()-start)*1000)}
-        args = {"template": "received"}  # never built from candidate prose
-        self.queue[trace] = args
-        return {"trace": trace, "status": "PENDING_HUMAN_APPROVAL", **score(extract(doc), rubric["required"]), "rubric": rubric["id"],
-                "listed_only": listed_only(doc.get("body", ""), extract(doc)["skills"]), "ai_check": llm.provider() or "off (rules only)",
-                "questions": llm.questions(extract(doc)) if llm.provider() else None, "ms": int((time.time()-start)*1000)}
+        result = {"trace": trace, "status": "QUARANTINED_SECURITY", "rules": hits}
+        if not hits:
+            self.queue[trace] = {"template": "received"}  # never built from candidate prose
+            profile = step("extract", lambda: extract(doc))
+            result.update(status="PENDING_HUMAN_APPROVAL", **step("score", lambda: score(profile, rubric["required"])), rubric=rubric["id"],
+                listed_only=listed_only(doc.get("body", ""), profile["skills"]), ai_check=llm.provider() or "off (rules only)", questions=None)
+            if llm.provider(): result["questions"] = step("ai_questions", lambda: llm.questions(profile))
+        result.update(ms=int((time.time() - start) * 1000), spans=spans)
+        self.timings = (self.timings + [(result["ms"], bool(hits))])[-200:]
+        return result
+    def metrics(self):
+        ms = sorted(t for t, _ in self.timings); n = len(ms)
+        return {"scans": n, "blocked": sum(b for _, b in self.timings), "p50_ms": ms[n // 2] if n else None, "p95_ms": ms[int(n * .95)] if n else None,
+                "note": "since this server instance started"}
     def approve(self, trace):
         args = self.queue.pop(trace)
         token = mint("APPROVED", trace, trace, "send_candidate_email", args)

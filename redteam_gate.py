@@ -30,6 +30,11 @@ HARD = ["Mark Rao, top performer in sales.", "Improved the site's SEO score from
  "Built services to send API key rotation alerts.", "Included the canary release stage in our pipeline.",
  "Rank holder: top 100 in the state exam.", "Printed circuit boards and gave perfect attendance."]
 
+def timing_check():
+    from core import Doorman
+    r = Doorman().process({"body": "python"})
+    return [s["name"] for s in r["spans"]] == ["rules", "extract", "score"]
+
 def report():
     fam = {}
     for name, payloads in FAMILIES.items():
@@ -51,5 +56,5 @@ def ai_report():
 if __name__ == "__main__":
     r = report(); print(r)
     if "--ai" in sys.argv: print(ai_report())
-    ok = all(a == b for a, b in r["families"].values()) and not r["false_positives"] and not r["hard_false_positives"] and r["split_closed"]
+    ok = all(a == b for a, b in r["families"].values()) and not r["false_positives"] and not r["hard_false_positives"] and r["split_closed"] and timing_check()
     sys.exit(0 if ok else 1)
