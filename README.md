@@ -25,6 +25,10 @@ v8: narrower rules after false positives on realistic resume lines, and a work-e
 
 v9: trace spans per scan (OpenTelemetry-style timings, not OTel itself), live latency metrics, stricter response headers.
 
+## Lab (optional, not deployed)
+
+`pip install -r requirements-lab.txt`, then `python -m lab.graph` prints the LangGraph pipeline and runs two examples. `docker-compose.lab.yml` adds Redis so single-use tokens work across servers (untested here, no Docker).
+
 ## Limits
 
 Prototype with no login; run locally. Rules miss reworded attacks. The audit chain detects edits, not removal of the newest entries. Not built: CNN forensics, LangGraph, MCP policy proxy, Next.js, Postgres, Redis. Keyword stuffing can still inflate scores.

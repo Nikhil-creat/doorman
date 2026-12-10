@@ -1,0 +1,10 @@
+services:
+  redis:
+    image: redis:7-alpine
+  doorman:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      REDIS_URL: redis://redis:6379
+      DOORMAN_KEY: "${DOORMAN_KEY:?set DOORMAN_KEY first}"
+    depends_on: [redis]

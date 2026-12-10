@@ -1,7 +1,7 @@
 """Doorman core. Designed and Developed by NIKHIL CHARY SRIRAMOJU."""
-import base64, hashlib, hmac, json, re, secrets, sqlite3, threading, time, unicodedata
+import os, base64, hashlib, hmac, json, re, secrets, sqlite3, threading, time, unicodedata
 
-KEY = secrets.token_bytes(32)
+KEY = bytes.fromhex(os.environ["DOORMAN_KEY"]) if os.getenv("DOORMAN_KEY") else secrets.token_bytes(32)  # share one key across instances
 CANARY = "CANARY_" + secrets.token_hex(12)
 SKILLS = ["python","java","sql","docker","react","fastapi","pytorch","figma","excel","kubernetes","llm","aws"]
 HOMO = str.maketrans("аеорсухіѕ", "aeopcyxis")
@@ -69,6 +69,10 @@ class Audit:
 
 ALLOW = {"INGESTION": set(), "SCORED": {"draft_candidate_email"}, "APPROVED": {"send_candidate_email"}}
 used = set()
+def claim(sig):
+    """True once per token. Redis replaces this when REDIS_URL is set."""
+    if sig in used: return False
+    used.add(sig); return True
 
 def _sig(trace, cand, tool, args, exp):
     msg = json.dumps([trace, cand, tool, args, exp], sort_keys=True).encode()
@@ -82,9 +86,8 @@ def mint(state, trace, cand, tool, args, ttl=60):
 
 def verify(token, trace, cand, tool, args):
     exp, sig = token
-    ok = hmac.compare_digest(sig, _sig(trace, cand, tool, args, exp)) and time.time() < exp and sig not in used
-    if ok: used.add(sig)
-    return ok
+    ok = hmac.compare_digest(sig, _sig(trace, cand, tool, args, exp)) and time.time() < exp
+    return ok and claim(sig)
 
 class Doorman:
     def __init__(self, path=":memory:"):

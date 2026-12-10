@@ -7,6 +7,8 @@ if PUBLIC:  # public demo: no login, so never spend the owner's API quota
 from core import Doorman
 import llm, rag, redteam_gate, chaos, asr, fairness, pages
 
+if os.getenv("REDIS_URL"):
+    from lab import tokenstore; tokenstore.install()
 door = Doorman(":memory:" if PUBLIC else os.getenv("DB", "audit.db"))
 CREDIT = "Designed and Developed by NIKHIL CHARY SRIRAMOJU"
 hits, lock = [], threading.Lock()
